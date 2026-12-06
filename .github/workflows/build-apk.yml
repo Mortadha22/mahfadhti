@@ -1,4 +1,3 @@
-$yaml = @'
 name: Build Android APK
 
 on:
@@ -46,10 +45,3 @@ jobs:
         with:
           name: mahfoudhti-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-'@
-
-[System.IO.File]::WriteAllText(
-  (Join-Path (Get-Location) ".github\workflows\build-apk.yml"),
-  $yaml.Replace("`r`n", "`n"),
-  [System.Text.UTF8Encoding]::new($false)
-)
