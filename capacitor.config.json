@@ -1,0 +1,9 @@
+{
+  "appId": "tn.mahfoudhti.wallet",
+  "appName": "محفظتي",
+  "webDir": "www",
+  "server": {
+    "url": "https://YOUR-SITE-NAME.netlify.app",
+    "cleartext": false
+  }
+}

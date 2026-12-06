@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>محفظتي | تتبع المصاريف اليومية</title>
+
+  <!-- Google Fonts: Tajawal for crisp, modern Arabic UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Tajawal', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#162032',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    input, textarea, select {
+      user-select: text;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.97); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    .alert-pulse {
+      animation: pulseBorder 2s infinite;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-slate-950">
+
+  <!-- Mobile App Container -->
+  <div id="app-shell" class="w-full max-w-md min-h-screen bg-slate-900 flex flex-col relative shadow-2xl border-x border-slate-800/80 pb-24">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-xl shadow-lg shadow-emerald-500/20">
+          👛
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold text-white leading-tight">محفظتي</h1>
+          <p id="header-date-label" class="text-xs text-slate-400 font-medium">اليوم</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <!-- Phone Notification Status / Quick Permission Button -->
+        <button id="header-notif-btn" onclick="requestPhoneNotificationPermission(true)" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 active:scale-95 transition border border-slate-700/80 flex items-center gap-1 text-xs font-bold text-amber-300" title="إشعارات الهاتف">
+          <span id="header-notif-icon">🔔</span>
+          <span id="header-notif-label">تفعيل</span>
+        </button>
+
+        <!-- Quick Limit Edit Button -->
+        <button onclick="openLimitModal()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 active:scale-95 transition border border-slate-700/80 flex items-center gap-1 text-xs font-bold text-slate-200">
+          <span>🎯</span>
+          <span>السقف</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast / Notification Banner -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- MAIN CONTENT VIEWS -->
+    <main class="flex-1 px-4 pt-4 space-y-4">
+
+      <!-- ==================== VIEW 1: HOME (الرئيسية) ==================== -->
+      <section id="view-home" class="space-y-4 animate-fade-in">
+
+        <!-- Period Selector Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="period-tabs">
+          <button data-period="today" onclick="setPeriod('today')" class="period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition">اليوم</button>
+          <button data-period="week" onclick="setPeriod('week')" class="period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition">هذا الأسبوع</button>
+          <button data-period="month" onclick="setPeriod('month')" class="period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition">هذا الشهر</button>
+          <button data-period="all" onclick="setPeriod('all')" class="period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition">الكل</button>
+          <button data-period="custom" onclick="setPeriod('custom')" class="period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition">📅 فترة مخصصة</button>
+        </div>
+
+        <!-- Custom Date Range Picker -->
+        <div id="custom-range-box" class="hidden bg-slate-800/90 border border-slate-700 rounded-2xl p-3 grid grid-cols-2 gap-2.5 animate-fade-in">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1 font-medium">من تاريخ</label>
+            <input type="date" id="custom-start-date" onchange="renderAll()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1 font-medium">إلى تاريخ</label>
+            <input type="date" id="custom-end-date" onchange="renderAll()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Alert Banner when approaching or exceeding limit -->
+        <div id="limit-alert-banner" class="hidden rounded-2xl p-3.5 border flex items-start gap-3 transition-all">
+          <div id="limit-alert-icon" class="text-2xl shrink-0 mt-0.5">⚠️</div>
+          <div class="flex-1">
+            <h3 id="limit-alert-title" class="text-sm font-extrabold">تنبيه السقف المالي</h3>
+            <p id="limit-alert-text" class="text-xs opacity-90 mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Total & Budget Limit Card -->
+        <div id="summary-card" class="rounded-3xl bg-gradient-to-br from-slate-800 via-slate-800 to-slate-850 border border-slate-700/80 p-5 shadow-xl relative overflow-hidden">
+          <div id="card-glow" class="absolute -top-12 -left-12 w-36 h-36 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none"></div>
+
+          <div class="flex items-start justify-between">
+            <div>
+              <span id="summary-period-title" class="text-xs font-bold text-slate-400 bg-slate-900/70 px-2.5 py-1 rounded-lg border border-slate-700/50">مصاريف اليوم</span>
+              <div class="mt-3 flex items-baseline gap-1.5">
+                <span id="total-spent-amount" class="text-4xl font-black tracking-tight text-white">0.000</span>
+                <span class="text-base font-bold text-emerald-400">د.ت</span>
+              </div>
+            </div>
+
+            <div class="text-left">
+              <span class="text-[11px] text-slate-400 block">عدد العمليات</span>
+              <span id="total-items-count" class="text-lg font-extrabold text-slate-200">0</span>
+            </div>
+          </div>
+
+          <!-- Budget Limit Progress Section -->
+          <div id="budget-progress-section" class="mt-5 pt-4 border-t border-slate-700/60">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-slate-400">السقف المحدد:</span>
+                <button onclick="openLimitModal()" id="limit-display-btn" class="font-bold text-white underline decoration-dotted underline-offset-4 hover:text-emerald-400">
+                  غير محدد
+                </button>
+              </div>
+              <span id="remaining-amount-label" class="font-bold text-emerald-400">--</span>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden p-0.5 border border-slate-700/60">
+              <div id="budget-progress-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <div class="flex justify-between items-center mt-1.5 text-[11px] text-slate-400">
+              <span id="budget-percent-text">0% مستهلك</span>
+              <button onclick="openLimitModal()" class="text-emerald-400 font-bold hover:underline">تعديل السقف ✎</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Filter Strip -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-extrabold text-slate-300">تصفية حسب التصنيف</h2>
+            <button id="reset-cat-filter-btn" onclick="selectFilterCategory('all')" class="hidden text-[11px] text-emerald-400 font-bold">عرض الكل</button>
+          </div>
+          <div id="category-filter-strip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+        </div>
+
+        <!-- Category Breakdown Mini Summary -->
+        <div id="category-breakdown-card" class="bg-slate-800/60 border border-slate-800 rounded-2xl p-4 hidden">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-extrabold text-slate-300">📊 توزيع المصاريف حسب التصنيف</h3>
+            <span class="text-[11px] text-slate-400">النسبة والمجموع</span>
+          </div>
+          <div id="category-breakdown-list" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Expenses List (Grouped by Date) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-white">سجل المصاريف</h2>
+            <span id="filtered-subtitle" class="text-xs text-slate-400">الأحدث أولاً</span>
+          </div>
+
+          <div id="expenses-list-container" class="space-y-4"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: CATEGORIES (التصنيفات) ==================== -->
+      <section id="view-categories" class="hidden space-y-4 animate-fade-in">
+        <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700/70 p-4 rounded-2xl">
+          <div>
+            <h2 class="text-base font-extrabold text-white">التصنيفات (Categories)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">زيد تصنيفات جديدة بأيقونات وألوان خاصة بيك</p>
+          </div>
+          <button onclick="openCategoryModal()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/20 flex items-center gap-1.5">
+            <span class="text-base leading-none">+</span>
+            <span>تصنيف جديد</span>
+          </button>
+        </div>
+
+        <div id="manage-categories-grid" class="grid grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- ==================== VIEW 3: SETTINGS & BACKUP (الإعدادات) ==================== -->
+      <section id="view-settings" class="hidden space-y-4 animate-fade-in">
+        <div class="bg-slate-800/80 border border-slate-700/70 p-4 rounded-2xl">
+          <h2 class="text-base font-extrabold text-white">الإعدادات والنسخ الاحتياطي</h2>
+          <p class="text-xs text-slate-400 mt-0.5">معطياتك الكل محفوظة على تليفونك (Offline) وتنجم تصدّرها في أي وقت</p>
+        </div>
+
+        <!-- Budget Settings Card -->
+        <div class="bg-slate-800/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-emerald-400 flex items-center gap-2">
+            <span>🎯</span>
+            <span>إعدادات السقف والتنبيه</span>
+          </h3>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            تنجم تحدد سقف مصاريف لكل فترة (يوم، أسبوع، شهر، أو الكل). التطبيق ينبّهك في التليفون كي توصل <strong class="text-amber-400">80%</strong> وكي تفوت <strong class="text-rose-400">100%</strong>، ويعطيك تذكير يومي على <strong class="text-sky-400">20:00 (8:00 مساءً)</strong> إذا ما سجّلتش مصروف اليوم.
+          </p>
+          <button onclick="openLimitModal()" class="w-full py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs transition">
+            تعديل السقف المالي الحالي
+          </button>
+        </div>
+
+        <!-- Phone Notifications -->
+        <div class="bg-slate-800/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-amber-400 flex items-center gap-2">
+              <span>📲</span>
+              <span>إشعارات الهاتف وتذكير 8:00 مساءً</span>
+            </h3>
+            <span id="notif-permission-badge" class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">
+              جاري الفحص...
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-900/70 border border-slate-700/60 rounded-xl p-3">
+            <div>
+              <p class="text-xs font-extrabold text-white">تذكير يومي على 20:00 (8:00 مساءً)</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">ينبّهك إذا ما دخلتش مصروف اليوم</p>
+            </div>
+            <input type="checkbox" id="reminder-8pm-toggle" onchange="toggleEightPmReminder(this.checked)" class="w-5 h-5 accent-emerald-500 rounded cursor-pointer" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="requestPhoneNotificationPermission(true)" class="py-2.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 font-bold text-xs transition">
+              🔔 طلب إذن الإشعارات
+            </button>
+            <button onclick="sendTestPhoneNotification()" class="py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-300 font-bold text-xs transition">
+              🧪 تجربة إشعار الآن
+            </button>
+          </div>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="bg-rose-950/30 border border-rose-900/50 rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm font-bold text-rose-400">منطقة الخطر</h3>
+          <button id="clear-data-btn" onclick="handleClearAllData()" class="w-full py-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-600/50 text-rose-300 font-bold text-xs transition">
+            مسح جميع المصاريف والبدء من جديد
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FLOATING ADD BUTTON & BOTTOM NAVIGATION BAR -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 px-3 py-2 flex items-center justify-around">
+      <button onclick="switchTab('home')" id="nav-home" class="nav-item flex flex-col items-center justify-center py-1.5 px-4 rounded-2xl text-emerald-400 transition">
+        <span class="text-xl">🏠</span>
+        <span class="text-[11px] font-bold mt-0.5">الرئيسية</span>
+      </button>
+
+      <button onclick="openExpenseModal()" class="-mt-7 w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 shadow-xl shadow-emerald-500/30 flex items-center justify-center text-3xl font-black active:scale-90 transition border-4 border-slate-900" aria-label="إضافة مصروف">
+        +
+      </button>
+
+      <button onclick="switchTab('categories')" id="nav-categories" class="nav-item flex flex-col items-center justify-center py-1.5 px-4 rounded-2xl text-slate-400 hover:text-slate-200 transition">
+        <span class="text-xl">🏷️</span>
+        <span class="text-[11px] font-bold mt-0.5">التصنيفات</span>
+      </button>
+
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-item flex flex-col items-center justify-center py-1.5 px-4 rounded-2xl text-slate-400 hover:text-slate-200 transition">
+        <span class="text-xl">⚙️</span>
+        <span class="text-[11px] font-bold mt-0.5">الإعدادات</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- ==================== MODAL 1: ADD / EDIT EXPENSE ==================== -->
+  <div id="expense-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="expense-modal-title" class="text-lg font-extrabold text-white">إضافة مصروف جديد</h3>
+        <button onclick="closeExpenseModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <form id="expense-form" onsubmit="saveExpense(event)" class="space-y-4">
+        <input type="hidden" id="edit-expense-id" />
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">السوم (قدّاش صرفت؟ بالدينار التونسي)</label>
+          <div class="relative">
+            <input type="number" step="0.001" min="0.001" id="expense-amount" required placeholder="0.000" inputmode="decimal"
+              class="w-full bg-slate-950 border-2 border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3.5 text-2xl font-black text-emerald-400 placeholder-slate-600 focus:outline-none text-left" dir="ltr" />
+            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-slate-400">د.ت (TND)</span>
+          </div>
+          <div class="flex gap-1.5 mt-2 overflow-x-auto no-scrollbar">
+            <button type="button" onclick="addQuickAmount(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+1 د</button>
+            <button type="button" onclick="addQuickAmount(2)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+2 د</button>
+            <button type="button" onclick="addQuickAmount(5)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+5 د</button>
+            <button type="button" onclick="addQuickAmount(10)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+10 د</button>
+            <button type="button" onclick="addQuickAmount(20)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+20 د</button>
+            <button type="button" onclick="addQuickAmount(50)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">+50 د</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">شنوة شريت بالضبط؟</label>
+          <input type="text" id="expense-note" required placeholder="مثال: كسكروت لبلابي، قهوة كابوسان، 20 دينار مازوط..."
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-slate-300">اختار التصنيف</label>
+            <button type="button" onclick="closeExpenseModal(); openCategoryModal();" class="text-[11px] text-emerald-400 font-bold hover:underline">+ تصنيف جديد</button>
+          </div>
+          <div id="expense-category-picker" class="grid grid-cols-3 gap-2 max-h-44 overflow-y-auto p-0.5"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">التاريخ</label>
+          <input type="date" id="expense-date" required
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none" />
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-98 text-slate-950 font-black text-base shadow-lg shadow-emerald-500/25 transition">
+          حفظ المصروف ✓
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: ADD / EDIT CATEGORY ==================== -->
+  <div id="category-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="category-modal-title" class="text-lg font-extrabold text-white">إضافة تصنيف جديد</h3>
+        <button onclick="closeCategoryModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <form id="category-form" onsubmit="saveCategory(event)" class="space-y-4">
+        <input type="hidden" id="edit-cat-id" />
+
+        <div class="flex justify-center py-2">
+          <div id="cat-preview-badge" class="px-4 py-2.5 rounded-2xl border flex items-center gap-2.5 transition-all" style="background-color: rgba(16, 185, 129, 0.15); border-color: #10b981;">
+            <span id="cat-preview-icon" class="text-2xl">🛍️</span>
+            <span id="cat-preview-name" class="font-extrabold text-sm text-white">اسم التصنيف</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">اسم التصنيف (بالدارجة أو العربية)</label>
+          <input type="text" id="cat-name-input" required oninput="updateCategoryPreview()" placeholder="مثال: سينيما، حلاق، دواء، رياضة..."
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-slate-300">اختار أيقونة</label>
+            <input type="text" id="cat-custom-emoji" maxlength="4" oninput="selectCatIcon(this.value)" placeholder="أو اكتب إيموجي"
+              class="w-28 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div id="icon-picker-grid" class="grid grid-cols-7 gap-1.5 bg-slate-950 p-2.5 rounded-2xl border border-slate-800 max-h-36 overflow-y-auto"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">اختار لون التصنيف</label>
+          <div id="color-picker-grid" class="grid grid-cols-8 gap-2 bg-slate-950 p-3 rounded-2xl border border-slate-800"></div>
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-base shadow-lg shadow-emerald-500/25 transition">
+          حفظ التصنيف ✓
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: BUDGET LIMIT SETTINGS ==================== -->
+  <div id="limit-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-extrabold text-white">تحديد السقف المالي (Limit)</h3>
+        <button onclick="closeLimitModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed">
+        حدّد أقصى مبلغ تحب تصرفو في كل فترة، والتطبيق يعطيك تنبيه كي تقرب تفوتو. (حط <strong class="text-white">0</strong> لإلغاء السقف).
+      </p>
+
+      <form onsubmit="saveLimits(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">السقف اليومي (اليوم) - د.ت</label>
+          <input type="number" step="0.001" min="0" id="limit-today" placeholder="مثال: 30.000" inputmode="decimal"
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-base font-bold text-white text-left" dir="ltr" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">السقف الأسبوعي (هذا الأسبوع) - د.ت</label>
+          <input type="number" step="0.001" min="0" id="limit-week" placeholder="مثال: 200.000" inputmode="decimal"
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-base font-bold text-white text-left" dir="ltr" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">السقف الشهري (هذا الشهر) - د.ت</label>
+          <input type="number" step="0.001" min="0" id="limit-month" placeholder="مثال: 800.000" inputmode="decimal"
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-base font-bold text-white text-left" dir="ltr" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">السقف العام (الكل / فترة مخصصة) - د.ت</label>
+          <input type="number" step="0.001" min="0" id="limit-all" placeholder="مثال: 1500.000" inputmode="decimal"
+            class="w-full bg-slate-800 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-base font-bold text-white text-left" dir="ltr" />
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-base shadow-lg shadow-emerald-500/25 transition mt-2">
+          حفظ السقف والتنبيهات ✓
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+  <script>
+    // -------------------- 0. PWA MANIFEST (PNG ICONS) & SERVICE WORKER --------------------
+    let deferredInstallPrompt = null;
+
+    function createPngIconDataUrl(size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const radius = Math.round(size * 0.22);
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, '#10b981');
+      grad.addColorStop(1, '#0d9488');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.lineTo(size - radius, 0);
+      ctx.quadraticCurveTo(size, 0, size, radius);
+      ctx.lineTo(size, size - radius);
+      ctx.quadraticCurveTo(size, size, size - radius, size);
+      ctx.lineTo(radius, size);
+      ctx.quadraticCurveTo(0, size, 0, size - radius);
+      ctx.lineTo(0, radius);
+      ctx.quadraticCurveTo(0, 0, radius, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = `${Math.round(size * 0.56)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('👛', size / 2, size / 2 + Math.round(size * 0.04));
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function setupPwaManifestAndServiceWorker() {
+      try {
+        const icon192 = createPngIconDataUrl(192);
+        const icon512 = createPngIconDataUrl(512);
+        const pageUrl = window.location.origin + window.location.pathname;
+
+        const manifestObj = {
+          id: pageUrl,
+          name: 'محفظتي - تتبع المصاريف',
+          short_name: 'محفظتي',
+          description: 'تتبع المصاريف اليومية والسقف المالي بالدارجة التونسية',
+          start_url: pageUrl,
+          scope: window.location.origin + '/',
+          display: 'standalone',
+          background_color: '#0f172a',
+          theme_color: '#0f172a',
+          orientation: 'portrait',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = manifestUrl;
+        document.head.appendChild(manifestLink);
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = icon192;
+        document.head.appendChild(appleIcon);
+      } catch (err) {
+        console.warn('Manifest setup error:', err);
+      }
+
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+        const swCode = `
+          const CACHE_NAME = 'mahfoudhti-pwa-v2';
+          self.addEventListener('install', (event) => {
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html'])).catch(() => {})
+            );
+            self.skipWaiting();
+          });
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(
+              caches.keys().then((keys) =>
+                Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+              ).then(() => self.clients.claim())
+            );
+          });
+          self.addEventListener('fetch', (event) => {
+            if (event.request.method !== 'GET') return;
+            const url = new URL(event.request.url);
+            const isSameOrigin = url.origin === self.location.origin;
+
+            if (event.request.mode === 'navigate' || isSameOrigin) {
+              event.respondWith(
+                caches.match(event.request).then((cachedRes) => {
+                  const networkFetch = fetch(event.request)
+                    .then((res) => {
+                      if (res && res.ok) {
+                        const clone = res.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+                      }
+                      return res;
+                    })
+                    .catch(() => null);
+
+                  if (cachedRes) return cachedRes;
+                  return networkFetch.then((res) =>
+                    res ||
+                    caches.match('./index.html') ||
+                    caches.match('./') ||
+                    new Response('<h1>محفظتي</h1><p>النسخة غير متوفرة حالياً بدون إنترنت.</p>', {
+                      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+                    })
+                  );
+                })
+              );
+              return;
+            }
+
+            event.respondWith(
+              caches.match(event.request).then((cachedRes) => {
+                if (cachedRes) return cachedRes;
+                return fetch(event.request)
+                  .then((res) => {
+                    if (res && res.ok) {
+                      const clone = res.clone();
+                      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+                    }
+                    return res;
+                  })
+                  .catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+              })
+            );
+          });
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl, { scope: './' }).catch(() => {});
+        } catch (err) {
+          console.warn('Service worker registration skipped:', err);
+        }
+      }
+    }
+
+    setupPwaManifestAndServiceWorker();
+
+    // -------------------- 1. DEFAULT DATA & CONSTANTS --------------------
+    const STORAGE_KEYS = {
+      EXPENSES: 'mahfoudhti_expenses_v1',
+      CATEGORIES: 'mahfoudhti_categories_v1',
+      LIMITS: 'mahfoudhti_limits_v1',
+      NOTIF_SETTINGS: 'mahfoudhti_notif_settings_v1',
+      NOTIF_ALERTS_SENT: 'mahfoudhti_notif_alerts_sent_v1'
+    };
+
+    const DEFAULT_CATEGORIES = [
+      { id: 'cat_ftour', name: 'فطور الصباح', icon: '🥐', color: '#f59e0b' },
+      { id: 'cat_3cha', name: 'عشاء / غداء', icon: '🍽️', color: '#ef4444' },
+      { id: 'cat_9ahwa', name: 'قهوة', icon: '☕', color: '#d97706' },
+      { id: 'cat_9adhya', name: 'قضية الدار', icon: '🛒', color: '#10b981' },
+      { id: 'cat_mazout', name: 'مازوط / ليسونس', icon: '⛽', color: '#3b82f6' },
+      { id: 'cat_karhba', name: 'تصليح كرهبة', icon: '🔧', color: '#8b5cf6' },
+      { id: 'cat_other', name: 'مصاريف أخرى', icon: '💸', color: '#14b8a6' }
+    ];
+
+    const EMOJI_PALETTE = [
+      '🥐', '🍽️', '☕', '🛒', '⛽', '🔧', '💸',
+      '🍕', '🍔', '🥪', '🥗', '🍰', '🧃', '💧',
+      '🚗', '🚕', '🚌', '🏍️', '🏠', '💡', '📱',
+      '💊', '🏥', '💇', '👕', '👟', '🎁', '🎬',
+      '⚽', '🏋️', '📚', '🎓', '✈️', '👶', '🐾'
+    ];
+
+    const COLOR_PALETTE = [
+      '#10b981', '#14b8a6', '#06b6d4', '#3b82f6',
+      '#6366f1', '#8b5cf6', '#a855f7', '#ec4899',
+      '#f43f5e', '#ef4444', '#f97316', '#f59e0b',
+      '#eab308', '#84cc16', '#64748b', '#94a3b8'
+    ];
+
+    // -------------------- 2. STATE MANAGEMENT --------------------
+    let state = {
+      expenses: [],
+      categories: [],
+      limits: {
+        today: 30,
+        week: 200,
+        month: 800,
+        all: 0,
+        custom: 0
+      },
+      notifSettings: {
+        reminder8pmEnabled: true,
+        last8pmNotifiedDate: ''
+      },
+      sentLimitAlerts: {},
+      activeTab: 'home',
+      activePeriod: 'today',
+      filterCategoryId: 'all',
+      selectedFormCategoryId: 'cat_ftour',
+      selectedCatIcon: '🛍️',
+      selectedCatColor: '#10b981',
+      clearConfirmPending: false
+    };
+
+    // -------------------- 3. INITIALIZATION --------------------
+    function initApp() {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+      loadFromStorage();
+      setupDefaultDates();
+      renderIconAndColorPickers();
+      updateNotificationUI();
+      renderAll();
+      startDailyScheduleMonitor();
+    }
+
+    function loadFromStorage() {
+      try {
+        const savedCats = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+        state.categories = savedCats ? JSON.parse(savedCats) : [...DEFAULT_CATEGORIES];
+        if (!savedCats) saveCategoriesToStorage();
+
+        const savedExpenses = localStorage.getItem(STORAGE_KEYS.EXPENSES);
+        state.expenses = savedExpenses ? JSON.parse(savedExpenses) : [];
+
+        const savedLimits = localStorage.getItem(STORAGE_KEYS.LIMITS);
+        if (savedLimits) {
+          state.limits = { ...state.limits, ...JSON.parse(savedLimits) };
+        }
+
+        const savedNotif = localStorage.getItem(STORAGE_KEYS.NOTIF_SETTINGS);
+        if (savedNotif) {
+          state.notifSettings = { ...state.notifSettings, ...JSON.parse(savedNotif) };
+        }
+
+        const savedSentAlerts = localStorage.getItem(STORAGE_KEYS.NOTIF_ALERTS_SENT);
+        if (savedSentAlerts) {
+          state.sentLimitAlerts = JSON.parse(savedSentAlerts);
+        }
+      } catch (e) {
+        console.error('Error loading storage:', e);
+        state.categories = [...DEFAULT_CATEGORIES];
+        state.expenses = [];
+      }
+    }
+
+    function saveExpensesToStorage() {
+      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(state.expenses));
+    }
+
+    function saveCategoriesToStorage() {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(state.categories));
+    }
+
+    function saveLimitsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.LIMITS, JSON.stringify(state.limits));
+    }
+
+    function saveNotifSettingsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.NOTIF_SETTINGS, JSON.stringify(state.notifSettings));
+    }
+
+    function saveSentLimitAlertsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.NOTIF_ALERTS_SENT, JSON.stringify(state.sentLimitAlerts));
+    }
+
+    // -------------------- PHONE NOTIFICATIONS, SOUND & 8:00 PM MONITOR --------------------
+    function playAlertTone(isUrgent = false) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = isUrgent ? [587.33, 440, 587.33] : [523.25, 659.25];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.14);
+          osc.stop(ctx.currentTime + idx * 0.14 + 0.24);
+        });
+      } catch (err) {}
+    }
+
+    function triggerDeviceVibration(pattern = [200, 100, 200]) {
+      try {
+        if ('vibrate' in navigator) {
+          navigator.vibrate(pattern);
+        }
+      } catch (err) {}
+    }
+
+    function updateNotificationUI() {
+      const badge = document.getElementById('notif-permission-badge');
+      const headerBtn = document.getElementById('header-notif-btn');
+      const headerLabel = document.getElementById('header-notif-label');
+      const headerIcon = document.getElementById('header-notif-icon');
+      const toggle8pm = document.getElementById('reminder-8pm-toggle');
+
+      if (toggle8pm) {
+        toggle8pm.checked = Boolean(state.notifSettings.reminder8pmEnabled);
+      }
+
+      if (!('Notification' in window)) {
+        if (badge) {
+          badge.textContent = 'غير مدعوم بالمتصفح';
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-slate-400 border border-slate-700';
+        }
+        if (headerLabel) headerLabel.textContent = 'تنبيه';
+        return;
+      }
+
+      const perm = Notification.permission;
+      if (perm === 'granted') {
+        if (badge) {
+          badge.textContent = 'مفعّلة ✓';
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-950 text-emerald-300 border border-emerald-600/60';
+        }
+        if (headerBtn) {
+          headerBtn.className = 'px-2.5 py-2 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/70 active:scale-95 transition border border-emerald-600/50 flex items-center gap-1 text-xs font-bold text-emerald-300';
+        }
+        if (headerIcon) headerIcon.textContent = '🔔';
+        if (headerLabel) headerLabel.textContent = 'مفعّل';
+      } else if (perm === 'denied') {
+        if (badge) {
+          badge.textContent = 'مرفوضة من المتصفح';
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-rose-950 text-rose-300 border border-rose-600/60';
+        }
+        if (headerBtn) {
+          headerBtn.className = 'px-2.5 py-2 rounded-xl bg-rose-950/70 active:scale-95 transition border border-rose-600/50 flex items-center gap-1 text-xs font-bold text-rose-300';
+        }
+        if (headerIcon) headerIcon.textContent = '🔕';
+        if (headerLabel) headerLabel.textContent = 'محظور';
+      } else {
+        if (badge) {
+          badge.textContent = 'بانتظار الإذن';
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-amber-950 text-amber-300 border border-amber-600/60';
+        }
+        if (headerBtn) {
+          headerBtn.className = 'px-2.5 py-2 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 active:scale-95 transition border border-amber-500/50 flex items-center gap-1 text-xs font-bold text-amber-300';
+        }
+        if (headerIcon) headerIcon.textContent = '🔔';
+        if (headerLabel) headerLabel.textContent = 'تفعيل';
+      }
+    }
+
+    async function requestPhoneNotificationPermission(showFeedback = false) {
+      updateNotificationUI();
+      if (!('Notification' in window)) {
+        if (showFeedback) {
+          showToast('المتصفح الحالي لا يدعم إشعارات النظام؛ سنستخدم التنبيه الداخلي والصوت', 'warning');
+        }
+        return 'unsupported';
+      }
+
+      if (Notification.permission === 'granted') {
+        if (showFeedback) showToast('إشعارات الهاتف مفعّلة وجاهزة ✓', 'success');
+        return 'granted';
+      }
+
+      if (Notification.permission === 'denied') {
+        if (showFeedback) {
+          showToast('الإشعارات مرفوضة في إعدادات المتصفح. فعّلها من إعدادات الموقع في Chrome', 'error');
+        }
+        return 'denied';
+      }
+
+      try {
+        const result = await Notification.requestPermission();
+        updateNotificationUI();
+        if (showFeedback) {
+          if (result === 'granted') {
+            showToast('تم تفعيل إشعارات الهاتف بنجاح! 🔔', 'success');
+            sendPhoneNotification('محفظتي - تم التفعيل', 'باش يوصلك تنبيه كي تفوت السقف وعلى 20:00 إذا نسيت مصروف اليوم.', { tag: 'mahfoudhti-perm', urgent: false });
+          } else {
+            showToast('لم يتم منح إذن الإشعارات بعد', 'warning');
+          }
+        }
+        return result;
+      } catch (err) {
+        if (showFeedback) showToast('تعذر طلب إذن الإشعارات', 'error');
+        return 'default';
+      }
+    }
+
+    function sendPhoneNotification(title, body, options = {}) {
+      const { tag = 'mahfoudhti-alert', urgent = false, toastType = null } = options;
+      const resolvedToastType = toastType || (urgent ? 'error' : 'warning');
+
+      showToast(`${title}: ${body}`, resolvedToastType);
+      playAlertTone(urgent);
+      triggerDeviceVibration(urgent ? [300, 120, 300, 120, 300] : [200, 100, 200]);
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          const n = new Notification(title, {
+            body,
+            tag,
+            renotify: true,
+            requireInteraction: urgent,
+            vibrate: urgent ? [300, 120, 300] : [200, 100, 200]
+          });
+          n.onclick = function() {
+            window.focus();
+            this.close();
+          };
+          return true;
+        } catch (err) {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then(reg => {
+              if (reg && typeof reg.showNotification === 'function') {
+                reg.showNotification(title, {
+                  body,
+                  tag,
+                  renotify: true,
+                  vibrate: urgent ? [300, 120, 300] : [200, 100, 200]
+                });
+              }
+            }).catch(() => {});
+          }
+        }
+      }
+      return false;
+    }
+
+    function sendTestPhoneNotification() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        requestPhoneNotificationPermission(false).then(() => {
+          sendPhoneNotification(
+            'تجربة إشعار محفظتي 🔔',
+            'هذا إشعار تجريبي للتأكد أن التنبيهات تخدم في تليفونك.',
+            { tag: 'mahfoudhti-test', urgent: false, toastType: 'success' }
+          );
+        });
+        return;
+      }
+      sendPhoneNotification(
+        'تجربة إشعار محفظتي 🔔',
+        'هذا إشعار تجريبي للتأكد أن التنبيهات تخدم في تليفونك.',
+        { tag: 'mahfoudhti-test', urgent: false, toastType: 'success' }
+      );
+    }
+
+    function toggleEightPmReminder(enabled) {
+      state.notifSettings.reminder8pmEnabled = Boolean(enabled);
+      saveNotifSettingsToStorage();
+      showToast(enabled ? 'تم تفعيل تذكير 20:00 (8:00 مساءً)' : 'تم إيقاف تذكير 20:00 مساءً', 'success');
+      if (enabled) {
+        checkEightPmDailyReminder();
+      }
+    }
+
+    function getPeriodScopeKey(period) {
+      const today = getTodayISO();
+      if (period === 'today') return `today_${today}`;
+      if (period === 'week') {
+        const now = new Date();
+        const dayOfWeek = now.getDay();
+        const diffToMonday = (dayOfWeek === 0 ? 6 : dayOfWeek - 1);
+        const monday = new Date(now);
+        monday.setDate(now.getDate() - diffToMonday);
+        const offset = monday.getTimezoneOffset() * 60000;
+        return `week_${new Date(monday - offset).toISOString().split('T')[0]}`;
+      }
+      if (period === 'month') return `month_${today.slice(0, 7)}`;
+      return `all_${period}`;
+    }
+
+    function evaluateAndNotifyLimitThresholds(periodTotal, limit) {
+      if (limit <= 0) return;
+      const ratio = (periodTotal / limit) * 100;
+      const scopeKey = `${getPeriodScopeKey(state.activePeriod)}_${Number(limit).toFixed(3)}`;
+
+      if (!state.sentLimitAlerts[scopeKey]) {
+        state.sentLimitAlerts[scopeKey] = { warn80: false, over100: false };
+      }
+
+      if (ratio >= 100 && !state.sentLimitAlerts[scopeKey].over100) {
+        state.sentLimitAlerts[scopeKey].over100 = true;
+        state.sentLimitAlerts[scopeKey].warn80 = true;
+        saveSentLimitAlertsToStorage();
+        const overAmount = periodTotal - limit;
+        sendPhoneNotification(
+          '🚨 تجاوزت السقف المالي!',
+          `مصاريفك وصلت ${formatTND(periodTotal)} د.ت وتجاوزت السقف (${formatTND(limit)} د.ت) بـ ${formatTND(overAmount)} د.ت.`,
+          { tag: `limit-100-${scopeKey}`, urgent: true, toastType: 'error' }
+        );
+      } else if (ratio >= 80 && !state.sentLimitAlerts[scopeKey].warn80) {
+        state.sentLimitAlerts[scopeKey].warn80 = true;
+        saveSentLimitAlertsToStorage();
+        const remAmount = Math.max(0, limit - periodTotal);
+        sendPhoneNotification(
+          '⚠️ قربت توصل للسقف المالي (80%)',
+          `استهلكت ${ratio.toFixed(0)}% من السقف (${formatTND(periodTotal)} / ${formatTND(limit)} د.ت). باقي ${formatTND(remAmount)} د.ت.`,
+          { tag: `limit-80-${scopeKey}`, urgent: false, toastType: 'warning' }
+        );
+      }
+    }
+
+    function hasExpenseForToday() {
+      const today = getTodayISO();
+      return state.expenses.some(item => item.date === today);
+    }
+
+    function checkEightPmDailyReminder() {
+      if (!state.notifSettings.reminder8pmEnabled) return;
+      const now = new Date();
+      const currentHour = now.getHours();
+      const today = getTodayISO();
+
+      if (currentHour >= 20) {
+        if (state.notifSettings.last8pmNotifiedDate === today) return;
+        if (hasExpenseForToday()) {
+          state.notifSettings.last8pmNotifiedDate = today;
+          saveNotifSettingsToStorage();
+          return;
+        }
+
+        state.notifSettings.last8pmNotifiedDate = today;
+        saveNotifSettingsToStorage();
+        sendPhoneNotification(
+          '🌙 تذكير مصروف اليوم (20:00)',
+          'الساعة 8:00 مساءً وما زلت ما سجّلتش مصروف اليوم في محفظتي. سجل شنوة صرفت قبل ما تنسى!',
+          { tag: `reminder-8pm-${today}`, urgent: false, toastType: 'warning' }
+        );
+      }
+    }
+
+    function startDailyScheduleMonitor() {
+      checkEightPmDailyReminder();
+      setInterval(() => {
+        checkEightPmDailyReminder();
+      }, 60 * 1000);
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now - offset).toISOString().split('T')[0];
+    }
+
+    function setupDefaultDates() {
+      const today = getTodayISO();
+      document.getElementById('expense-date').value = today;
+      document.getElementById('custom-end-date').value = today;
+
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const offset = sevenDaysAgo.getTimezoneOffset() * 60000;
+      document.getElementById('custom-start-date').value = new Date(sevenDaysAgo - offset).toISOString().split('T')[0];
+
+      const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+      document.getElementById('header-date-label').textContent = new Date().toLocaleDateString('ar-TN', options);
+    }
+
+    // -------------------- 4. FORMATTING & HELPERS --------------------
+    function formatTND(num) {
+      return Number(num || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 3,
+        maximumFractionDigits: 3
+      });
+    }
+
+    function formatArabicDate(isoDate) {
+      const today = getTodayISO();
+      const yesterdayDate = new Date();
+      yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+      const offset = yesterdayDate.getTimezoneOffset() * 60000;
+      const yesterday = new Date(yesterdayDate - offset).toISOString().split('T')[0];
+
+      if (isoDate === today) return 'اليوم';
+      if (isoDate === yesterday) return 'البارح';
+
+      const [y, m, d] = isoDate.split('-');
+      const dateObj = new Date(Number(y), Number(m) - 1, Number(d));
+      return dateObj.toLocaleDateString('ar-TN', { weekday: 'short', day: 'numeric', month: 'long' });
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500 text-emerald-200',
+        warning: 'bg-amber-950/95 border-amber-500 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500 text-rose-200'
+      };
+      const icons = { success: '✅', warning: '⚠️', error: '🚨' };
+
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl flex items-center gap-2.5 text-xs font-bold animate-fade-in ${colors[type] || colors.success}`;
+      toast.innerHTML = `<span class="text-base">${icons[type]}</span><span>${message}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // -------------------- 5. FILTERING LOGIC --------------------
+    function getFilteredExpenses(ignoreCategoryFilter = false) {
+      const today = getTodayISO();
+      const now = new Date();
+
+      return state.expenses.filter(item => {
+        if (state.activePeriod === 'today') {
+          if (item.date !== today) return false;
+        } else if (state.activePeriod === 'week') {
+          const itemDate = new Date(item.date + 'T00:00:00');
+          const dayOfWeek = now.getDay();
+          const diffToMonday = (dayOfWeek === 0 ? 6 : dayOfWeek - 1);
+          const monday = new Date(now);
+          monday.setDate(now.getDate() - diffToMonday);
+          monday.setHours(0, 0, 0, 0);
+          if (itemDate < monday) return false;
+        } else if (state.activePeriod === 'month') {
+          const currentMonthPrefix = today.slice(0, 7);
+          if (!item.date.startsWith(currentMonthPrefix)) return false;
+        } else if (state.activePeriod === 'custom') {
+          const start = document.getElementById('custom-start-date').value;
+          const end = document.getElementById('custom-end-date').value;
+          if (start && item.date < start) return false;
+          if (end && item.date > end) return false;
+        }
+
+        if (!ignoreCategoryFilter && state.filterCategoryId !== 'all') {
+          if (item.categoryId !== state.filterCategoryId) return false;
+        }
+
+        return true;
+      }).sort((a, b) => {
+        if (b.date !== a.date) return b.date.localeCompare(a.date);
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+    }
+
+    function getActiveLimit() {
+      if (state.activePeriod === 'today') return Number(state.limits.today) || 0;
+      if (state.activePeriod === 'week') return Number(state.limits.week) || 0;
+      if (state.activePeriod === 'month') return Number(state.limits.month) || 0;
+      return Number(state.limits.all) || 0;
+    }
+
+    // -------------------- 6. NAVIGATION & PERIOD CONTROLS --------------------
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['home', 'categories', 'settings'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          navBtn.classList.add('text-emerald-400');
+          navBtn.classList.remove('text-slate-400');
+        } else {
+          navBtn.classList.remove('text-emerald-400');
+          navBtn.classList.add('text-slate-400');
+        }
+      });
+
+      if (tabName === 'categories') renderManageCategories();
+    }
+
+    function setPeriod(period) {
+      state.activePeriod = period;
+      document.getElementById('custom-range-box').classList.toggle('hidden', period !== 'custom');
+      renderAll();
+    }
+
+    function selectFilterCategory(catId) {
+      state.filterCategoryId = catId;
+      renderAll();
+    }
+
+    // -------------------- 7. MAIN RENDERING FUNCTIONS --------------------
+    function renderAll() {
+      renderPeriodButtons();
+      renderSummaryAndAlerts();
+      renderCategoryFilterStrip();
+      renderCategoryBreakdown();
+      renderExpensesList();
+    }
+
+    function renderPeriodButtons() {
+      const titles = {
+        today: 'مصاريف اليوم',
+        week: 'مصاريف هذا الأسبوع',
+        month: 'مصاريف هذا الشهر',
+        all: 'مجموع المصاريف الكل',
+        custom: 'مصاريف الفترة المحددة'
+      };
+      document.getElementById('summary-period-title').textContent = titles[state.activePeriod];
+
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        const isActive = btn.dataset.period === state.activePeriod;
+        if (isActive) {
+          btn.className = 'period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 transition';
+        } else {
+          btn.className = 'period-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700/70 transition';
+        }
+      });
+    }
+
+    function renderSummaryAndAlerts() {
+      const filtered = getFilteredExpenses(false);
+      const periodTotalExpenses = getFilteredExpenses(true);
+      const displayedTotal = filtered.reduce((sum, item) => sum + Number(item.amount), 0);
+      const periodTotal = periodTotalExpenses.reduce((sum, item) => sum + Number(item.amount), 0);
+
+      document.getElementById('total-spent-amount').textContent = formatTND(displayedTotal);
+      document.getElementById('total-items-count').textContent = filtered.length;
+
+      const limit = getActiveLimit();
+      const limitBtn = document.getElementById('limit-display-btn');
+      const remainingLabel = document.getElementById('remaining-amount-label');
+      const progressBar = document.getElementById('budget-progress-bar');
+      const percentText = document.getElementById('budget-percent-text');
+      const alertBanner = document.getElementById('limit-alert-banner');
+      const summaryCard = document.getElementById('summary-card');
+      const cardGlow = document.getElementById('card-glow');
+
+      if (limit <= 0) {
+        limitBtn.textContent = 'غير محدد (اضغط للتحديد)';
+        remainingLabel.textContent = 'بلا سقف';
+        remainingLabel.className = 'font-bold text-slate-400';
+        progressBar.style.width = '0%';
+        progressBar.className = 'h-full rounded-full bg-slate-600 transition-all duration-500';
+        percentText.textContent = 'لا يوجد سقف محدد';
+        alertBanner.classList.add('hidden');
+        summaryCard.classList.remove('alert-pulse', 'border-rose-500/70', 'border-amber-500/70');
+        return;
+      }
+
+      evaluateAndNotifyLimitThresholds(periodTotal, limit);
+
+      limitBtn.textContent = `${formatTND(limit)} د.ت`;
+      const ratio = (periodTotal / limit) * 100;
+      const clampedWidth = Math.min(ratio, 100);
+      const remaining = limit - periodTotal;
+
+      progressBar.style.width = `${clampedWidth}%`;
+      percentText.textContent = `${ratio.toFixed(0)}% مستهلك من السقف`;
+
+      summaryCard.classList.remove('alert-pulse', 'border-rose-500/70', 'border-amber-500/70');
+
+      if (ratio >= 100) {
+        const overAmount = Math.abs(remaining);
+        remainingLabel.textContent = `تجاوز بـ ${formatTND(overAmount)} د.ت`;
+        remainingLabel.className = 'font-extrabold text-rose-400';
+        progressBar.className = 'h-full rounded-full bg-rose-500 transition-all duration-500';
+        cardGlow.className = 'absolute -top-12 -left-12 w-36 h-36 rounded-full bg-rose-500/20 blur-2xl pointer-events-none';
+        summaryCard.classList.add('alert-pulse', 'border-rose-500/70');
+
+        alertBanner.className = 'rounded-2xl p-3.5 border bg-rose-950/80 border-rose-500/70 text-rose-100 flex items-start gap-3 animate-fade-in';
+        document.getElementById('limit-alert-icon').textContent = '🚨';
+        document.getElementById('limit-alert-title').textContent = 'تحذير: فتّ السقف المالي المحدد!';
+        document.getElementById('limit-alert-text').textContent = `مصاريفك وصلت ${formatTND(periodTotal)} د.ت وتجاوزت السقف (${formatTND(limit)} د.ت) بـ ${formatTND(overAmount)} د.ت.`;
+      } else if (ratio >= 80) {
+        remainingLabel.textContent = `باقي ${formatTND(remaining)} د.ت`;
+        remainingLabel.className = 'font-extrabold text-amber-400';
+        progressBar.className = 'h-full rounded-full bg-amber-400 transition-all duration-500';
+        cardGlow.className = 'absolute -top-12 -left-12 w-36 h-36 rounded-full bg-amber-500/15 blur-2xl pointer-events-none';
+        summaryCard.classList.add('border-amber-500/70');
+
+        alertBanner.className = 'rounded-2xl p-3.5 border bg-amber-950/70 border-amber-500/60 text-amber-100 flex items-start gap-3 animate-fade-in';
+        document.getElementById('limit-alert-icon').textContent = '⚠️';
+        document.getElementById('limit-alert-title').textContent = 'تنبيه: قربت تفوت السقف!';
+        document.getElementById('limit-alert-text').textContent = `استهلكت ${ratio.toFixed(0)}% من السقف. ما زال عندك ${formatTND(remaining)} د.ت فقط.`;
+      } else {
+        remainingLabel.textContent = `باقي ${formatTND(remaining)} د.ت`;
+        remainingLabel.className = 'font-bold text-emerald-400';
+        progressBar.className = 'h-full rounded-full bg-emerald-500 transition-all duration-500';
+        cardGlow.className = 'absolute -top-12 -left-12 w-36 h-36 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none';
+        alertBanner.classList.add('hidden');
+      }
+    }
+
+    function renderCategoryFilterStrip() {
+      const strip = document.getElementById('category-filter-strip');
+      const resetBtn = document.getElementById('reset-cat-filter-btn');
+      resetBtn.classList.toggle('hidden', state.filterCategoryId === 'all');
+
+      let html = `
+        <button onclick="selectFilterCategory('all')"
+          class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+            state.filterCategoryId === 'all'
+              ? 'bg-white text-slate-950 border-white shadow-sm'
+              : 'bg-slate-800/80 text-slate-300 border-slate-700/80 hover:bg-slate-800'
+          }">
+          <span>📋</span>
+          <span>الكل</span>
+        </button>
+      `;
+
+      state.categories.forEach(cat => {
+        const isSelected = state.filterCategoryId === cat.id;
+        html += `
+          <button onclick="selectFilterCategory('${cat.id}')"
+            style="${isSelected ? `background-color: ${cat.color}; border-color: ${cat.color}; color: #090d16;` : `border-color: ${cat.color}40;`}"
+            class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+              isSelected ? 'shadow-md font-extrabold' : 'bg-slate-800/80 text-slate-200 hover:bg-slate-800'
+            }">
+            <span>${cat.icon}</span>
+            <span>${cat.name}</span>
+          </button>
+        `;
+      });
+
+      strip.innerHTML = html;
+    }
+
+    function renderCategoryBreakdown() {
+      const periodExpenses = getFilteredExpenses(true);
+      const card = document.getElementById('category-breakdown-card');
+      const list = document.getElementById('category-breakdown-list');
+
+      if (periodExpenses.length === 0 || state.filterCategoryId !== 'all') {
+        card.classList.add('hidden');
+        return;
+      }
+
+      card.classList.remove('hidden');
+      const grandTotal = periodExpenses.reduce((s, e) => s + Number(e.amount), 0);
+
+      const totalsMap = {};
+      periodExpenses.forEach(e => {
+        totalsMap[e.categoryId] = (totalsMap[e.categoryId] || 0) + Number(e.amount);
+      });
+
+      const sortedCats = Object.entries(totalsMap)
+        .map(([catId, total]) => {
+          const cat = state.categories.find(c => c.id === catId) || { name: 'تصنيف محذوف', icon: '📌', color: '#64748b' };
+          return { ...cat, total, percent: grandTotal > 0 ? (total / grandTotal) * 100 : 0 };
+        })
+        .sort((a, b) => b.total - a.total);
+
+      list.innerHTML = sortedCats.map(item => `
+        <div onclick="selectFilterCategory('${item.id}')" class="cursor-pointer group">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm" style="background-color: ${item.color}25;">${item.icon}</span>
+              <span class="font-bold text-slate-200 group-hover:text-white">${item.name}</span>
+              <span class="text-[11px] text-slate-400">(${item.percent.toFixed(0)}%)</span>
+            </div>
+            <span class="font-extrabold text-white">${formatTND(item.total)} <span class="text-[10px] text-slate-400">د.ت</span></span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-500" style="width: ${item.percent}%; background-color: ${item.color};"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderExpensesList() {
+      const container = document.getElementById('expenses-list-container');
+      const filtered = getFilteredExpenses(false);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-800/40 border border-dashed border-slate-700 rounded-3xl p-8 text-center space-y-2.5">
+            <div class="text-4xl">🧾</div>
+            <h3 class="text-sm font-extrabold text-slate-200">ما فمّاش مصاريف مسجّلة في الفترة هاذي</h3>
+            <p class="text-xs text-slate-400">انزل على زر <strong class="text-emerald-400">+</strong> اللوطة باش تزيد شنوة شريت اليوم</p>
+          </div>
+        `;
+        return;
+      }
+
+      const groups = {};
+      filtered.forEach(exp => {
+        if (!groups[exp.date]) groups[exp.date] = [];
+        groups[exp.date].push(exp);
+      });
+
+      container.innerHTML = Object.entries(groups).map(([date, items]) => {
+        const dayTotal = items.reduce((s, i) => s + Number(i.amount), 0);
+        const itemsHtml = items.map(exp => {
+          const cat = state.categories.find(c => c.id === exp.categoryId) || { name: 'أخرى', icon: '💸', color: '#64748b' };
+          return `
+            <div class="bg-slate-800/90 hover:bg-slate-800 border border-slate-700/70 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-xl border"
+                  style="background-color: ${cat.color}20; border-color: ${cat.color}50;">
+                  ${cat.icon}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-extrabold text-white truncate">${escapeHTML(exp.note)}</p>
+                  <span class="inline-flex items-center gap-1 text-[11px] font-bold mt-0.5 px-2 py-0.5 rounded-md"
+                    style="background-color: ${cat.color}20; color: ${cat.color};">
+                    ${cat.name}
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="text-left">
+                  <span class="text-sm font-black text-white block" dir="ltr">${formatTND(exp.amount)}</span>
+                  <span class="text-[10px] font-bold text-slate-400 block">د.ت</span>
+                </div>
+
+                <div class="flex flex-col gap-1 mr-1">
+                  <button onclick="openExpenseModal('${exp.id}')" class="w-7 h-7 rounded-lg bg-slate-700/70 hover:bg-slate-600 text-slate-300 flex items-center justify-center text-xs" title="تعديل">✎</button>
+                  <button onclick="deleteExpense('${exp.id}')" class="w-7 h-7 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white flex items-center justify-center text-xs" title="حذف">🗑️</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-xs font-extrabold text-slate-400">${formatArabicDate(date)} <span class="text-[10px] font-normal opacity-75">(${date})</span></span>
+              <span class="text-xs font-bold text-slate-300">${formatTND(dayTotal)} د.ت</span>
+            </div>
+            <div class="space-y-2">${itemsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHTML(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // -------------------- 8. EXPENSE CRUD OPERATIONS --------------------
+    function openExpenseModal(expenseId = null) {
+      const modal = document.getElementById('expense-modal');
+      const form = document.getElementById('expense-form');
+      form.reset();
+
+      if (expenseId) {
+        const exp = state.expenses.find(e => e.id === expenseId);
+        if (!exp) return;
+        document.getElementById('expense-modal-title').textContent = 'تعديل المصروف';
+        document.getElementById('edit-expense-id').value = exp.id;
+        document.getElementById('expense-amount').value = exp.amount;
+        document.getElementById('expense-note').value = exp.note;
+        document.getElementById('expense-date').value = exp.date;
+        state.selectedFormCategoryId = exp.categoryId;
+      } else {
+        document.getElementById('expense-modal-title').textContent = 'إضافة مصروف جديد';
+        document.getElementById('edit-expense-id').value = '';
+        document.getElementById('expense-date').value = getTodayISO();
+        if (!state.categories.some(c => c.id === state.selectedFormCategoryId)) {
+          state.selectedFormCategoryId = state.categories[0]?.id || '';
+        }
+      }
+
+      renderExpenseCategoryPicker();
+      modal.classList.remove('hidden');
+      setTimeout(() => document.getElementById('expense-amount').focus(), 120);
+    }
+
+    function closeExpenseModal() {
+      document.getElementById('expense-modal').classList.add('hidden');
+    }
+
+    function addQuickAmount(val) {
+      const input = document.getElementById('expense-amount');
+      const current = parseFloat(input.value) || 0;
+      input.value = (current + val).toFixed(3);
+    }
+
+    function renderExpenseCategoryPicker() {
+      const picker = document.getElementById('expense-category-picker');
+      picker.innerHTML = state.categories.map(cat => {
+        const isSelected = state.selectedFormCategoryId === cat.id;
+        return `
+          <button type="button" onclick="selectFormCategory('${cat.id}')"
+            style="${isSelected ? `background-color: ${cat.color}25; border-color: ${cat.color};` : ''}"
+            class="p-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1 transition ${
+              isSelected ? 'ring-2 ring-offset-1 ring-offset-slate-900 font-extrabold text-white' : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800'
+            }">
+            <span class="text-xl">${cat.icon}</span>
+            <span class="text-[11px] leading-tight line-clamp-1">${cat.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectFormCategory(catId) {
+      state.selectedFormCategoryId = catId;
+      renderExpenseCategoryPicker();
+    }
+
+    function saveExpense(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-expense-id').value;
+      const amount = parseFloat(document.getElementById('expense-amount').value);
+      const note = document.getElementById('expense-note').value.trim();
+      const date = document.getElementById('expense-date').value;
+      const categoryId = state.selectedFormCategoryId;
+
+      if (!amount || amount <= 0 || !note || !date || !categoryId) {
+        showToast('تثبّت من تعمير السوم والتفاصيل', 'warning');
+        return;
+      }
+
+      if (id) {
+        const idx = state.expenses.findIndex(item => item.id === id);
+        if (idx !== -1) {
+          state.expenses[idx] = { ...state.expenses[idx], amount, note, date, categoryId };
+          showToast('تم تعديل المصروف بنجاح');
+        }
+      } else {
+        state.expenses.unshift({
+          id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          amount,
+          note,
+          date,
+          categoryId,
+          createdAt: Date.now()
+        });
+        showToast(`تم تسجيل ${formatTND(amount)} د.ت`);
+      }
+
+      saveExpensesToStorage();
+      closeExpenseModal();
+      renderAll();
+      checkEightPmDailyReminder();
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(e => e.id !== id);
+      saveExpensesToStorage();
+      renderAll();
+      showToast('تم حذف المصروف', 'warning');
+    }
+
+    // -------------------- 9. CATEGORY MANAGER --------------------
+    function renderManageCategories() {
+      const grid = document.getElementById('manage-categories-grid');
+      grid.innerHTML = state.categories.map(cat => {
+        const count = state.expenses.filter(e => e.categoryId === cat.id).length;
+        const total = state.expenses.filter(e => e.categoryId === cat.id).reduce((s, e) => s + Number(e.amount), 0);
+
+        return `
+          <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3.5 flex flex-col justify-between gap-3 relative overflow-hidden">
+            <div class="flex items-start justify-between">
+              <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl border"
+                style="background-color: ${cat.color}20; border-color: ${cat.color}60;">
+                ${cat.icon}
+              </div>
+              <div class="flex gap-1">
+                <button onclick="openCategoryModal('${cat.id}')" class="w-7 h-7 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-slate-200 text-xs flex items-center justify-center">✎</button>
+                <button onclick="deleteCategory('${cat.id}')" class="w-7 h-7 rounded-lg bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white text-xs flex items-center justify-center">🗑️</button>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="text-sm font-extrabold text-white">${cat.name}</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">${count} مصاريف • ${formatTND(total)} د.ت</p>
+            </div>
+
+            <div class="h-1 w-full rounded-full" style="background-color: ${cat.color};"></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderIconAndColorPickers() {
+      const iconGrid = document.getElementById('icon-picker-grid');
+      iconGrid.innerHTML = EMOJI_PALETTE.map(emoji => `
+        <button type="button" onclick="selectCatIcon('${emoji}')"
+          class="h-9 rounded-xl text-lg flex items-center justify-center hover:bg-slate-800 transition">
+          ${emoji}
+        </button>
+      `).join('');
+
+      const colorGrid = document.getElementById('color-picker-grid');
+      colorGrid.innerHTML = COLOR_PALETTE.map(hex => `
+        <button type="button" onclick="selectCatColor('${hex}')"
+          class="w-7 h-7 rounded-full border-2 border-slate-900 shadow-sm transition transform hover:scale-110"
+          style="background-color: ${hex};">
+        </button>
+      `).join('');
+    }
+
+    function openCategoryModal(catId = null) {
+      const modal = document.getElementById('category-modal');
+      document.getElementById('category-form').reset();
+
+      if (catId) {
+        const cat = state.categories.find(c => c.id === catId);
+        if (!cat) return;
+        document.getElementById('category-modal-title').textContent = 'تعديل التصنيف';
+        document.getElementById('edit-cat-id').value = cat.id;
+        document.getElementById('cat-name-input').value = cat.name;
+        state.selectedCatIcon = cat.icon;
+        state.selectedCatColor = cat.color;
+      } else {
+        document.getElementById('category-modal-title').textContent = 'إضافة تصنيف جديد';
+        document.getElementById('edit-cat-id').value = '';
+        state.selectedCatIcon = '🛍️';
+        state.selectedCatColor = '#10b981';
+      }
+
+      updateCategoryPreview();
+      modal.classList.remove('hidden');
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('category-modal').classList.add('hidden');
+    }
+
+    function selectCatIcon(emoji) {
+      if (!emoji) return;
+      state.selectedCatIcon = emoji.trim();
+      updateCategoryPreview();
+    }
+
+    function selectCatColor(hex) {
+      state.selectedCatColor = hex;
+      updateCategoryPreview();
+    }
+
+    function updateCategoryPreview() {
+      const name = document.getElementById('cat-name-input').value.trim() || 'اسم التصنيف';
+      const badge = document.getElementById('cat-preview-badge');
+      document.getElementById('cat-preview-icon').textContent = state.selectedCatIcon;
+      document.getElementById('cat-preview-name').textContent = name;
+      badge.style.backgroundColor = `${state.selectedCatColor}25`;
+      badge.style.borderColor = state.selectedCatColor;
+    }
+
+    function saveCategory(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-cat-id').value;
+      const name = document.getElementById('cat-name-input').value.trim();
+      if (!name) return;
+
+      if (id) {
+        const idx = state.categories.findIndex(c => c.id === id);
+        if (idx !== -1) {
+          state.categories[idx] = {
+            ...state.categories[idx],
+            name,
+            icon: state.selectedCatIcon,
+            color: state.selectedCatColor
+          };
+          showToast('تم تحديث التصنيف');
+        }
+      } else {
+        const newId = 'cat_' + Date.now();
+        state.categories.push({
+          id: newId,
+          name,
+          icon: state.selectedCatIcon,
+          color: state.selectedCatColor
+        });
+        state.selectedFormCategoryId = newId;
+        showToast(`تمت إضافة تصنيف "${name}"`);
+      }
+
+      saveCategoriesToStorage();
+      closeCategoryModal();
+      renderManageCategories();
+      renderAll();
+    }
+
+    function deleteCategory(catId) {
+      if (state.categories.length <= 1) {
+        showToast('لازم تخلي تصنيف واحد على الأقل', 'warning');
+        return;
+      }
+      state.categories = state.categories.filter(c => c.id !== catId);
+      if (state.filterCategoryId === catId) state.filterCategoryId = 'all';
+      saveCategoriesToStorage();
+      renderManageCategories();
+      renderAll();
+      showToast('تم حذف التصنيف', 'warning');
+    }
+
+    // -------------------- 10. BUDGET LIMITS --------------------
+    function openLimitModal() {
+      document.getElementById('limit-today').value = state.limits.today || '';
+      document.getElementById('limit-week').value = state.limits.week || '';
+      document.getElementById('limit-month').value = state.limits.month || '';
+      document.getElementById('limit-all').value = state.limits.all || '';
+      document.getElementById('limit-modal').classList.remove('hidden');
+    }
+
+    function closeLimitModal() {
+      document.getElementById('limit-modal').classList.add('hidden');
+    }
+
+    function saveLimits(e) {
+      e.preventDefault();
+      state.limits = {
+        today: parseFloat(document.getElementById('limit-today').value) || 0,
+        week: parseFloat(document.getElementById('limit-week').value) || 0,
+        month: parseFloat(document.getElementById('limit-month').value) || 0,
+        all: parseFloat(document.getElementById('limit-all').value) || 0
+      };
+      saveLimitsToStorage();
+      closeLimitModal();
+      renderAll();
+      showToast('تم حفظ السقف المالي والتنبيهات');
+    }
+
+    // -------------------- 11. BACKUP, EXPORT & RESET --------------------
+    function exportJSON() {
+      const payload = {
+        app: 'Mahfoudhti Wallet',
+        exportedAt: new Date().toISOString(),
+        categories: state.categories,
+        expenses: state.expenses,
+        limits: state.limits
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      triggerDownload(blob, `mahfoudhti-backup-${getTodayISO()}.json`);
+      showToast('تم تحميل النسخة الاحتياطية');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.categories)) state.categories = data.categories;
+          if (Array.isArray(data.expenses)) state.expenses = data.expenses;
+          if (data.limits) state.limits = { ...state.limits, ...data.limits };
+
+          saveCategoriesToStorage();
+          saveExpensesToStorage();
+          saveLimitsToStorage();
+          renderAll();
+          showToast('تم استرجاع المعطيات بنجاح!');
+        } catch (err) {
+          showToast('الملف غير صالح للاسترجاع', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function exportCSV() {
+      const headers = ['التاريخ', 'التصنيف', 'شنوة شريت', 'السوم (د.ت)'];
+      const rows = state.expenses.map(exp => {
+        const cat = state.categories.find(c => c.id === exp.categoryId);
+        return [
+          exp.date,
+          `"${(cat ? cat.name : 'أخرى').replace(/"/g, '""')}"`,
+          `"${exp.note.replace(/"/g, '""')}"`,
+          Number(exp.amount).toFixed(3)
+        ].join(',');
+      });
+
+      const csvContent = '﻿' + [headers.join(','), ...rows].join('
+');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      triggerDownload(blob, `masarif-tounes-${getTodayISO()}.csv`);
+      showToast('تم تصدير ملف Excel / CSV');
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function handleClearAllData() {
+      const btn = document.getElementById('clear-data-btn');
+      if (!state.clearConfirmPending) {
+        state.clearConfirmPending = true;
+        btn.textContent = '⚠️ انزل مرة أخرى لتأكيد مسح كل شيء نهائياً';
+        btn.classList.add('bg-rose-600', 'text-white');
+        setTimeout(() => {
+          state.clearConfirmPending = false;
+          btn.textContent = 'مسح جميع المصاريف والبدء من جديد';
+          btn.classList.remove('bg-rose-600', 'text-white');
+        }, 4000);
+        return;
+      }
+
+      state.expenses = [];
+      state.categories = [...DEFAULT_CATEGORIES];
+      saveExpensesToStorage();
+      saveCategoriesToStorage();
+      state.clearConfirmPending = false;
+      btn.textContent = 'مسح جميع المصاريف والبدء من جديد';
+      btn.classList.remove('bg-rose-600', 'text-white');
+      renderAll();
+      showToast('تم مسح جميع البيانات', 'warning');
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
